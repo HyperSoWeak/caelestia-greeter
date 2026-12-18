@@ -26,10 +26,19 @@ if [[ -e $state/wallpaper/current ]]; then
     install -m 644 "$wp" "$dest/$wallpaper"
 fi
 
+# Avatar from ~/.face, if any.
+face=""
+rm -f "$dest/face.png"
+if [[ -f $home/.face ]]; then
+    face="face.png"
+    install -m 644 "$home/.face" "$dest/$face"
+fi
+
 cat > "$dest/config.json" <<JSON
 {
     "defaultUser": "$user",
     "wallpaper": "$wallpaper",
+    "face": "$face",
     "sessions": [
         { "name": "Hyprland", "command": ["start-hyprland"] }
     ]

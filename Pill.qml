@@ -9,10 +9,14 @@ Rectangle {
 
     signal clicked
 
-    width: row.implicitWidth + 32
+    width: label ? row.implicitWidth + 32 : height
     height: 44
-    radius: 22
-    color: area.containsMouse ? colours.cSurfaceHigh : Qt.alpha(colours.cSurface, 0.85)
+    radius: height / 2
+    color: area.containsMouse ? colours.cSurfaceContainerHigh : Qt.alpha(colours.cSurface, 0.85)
+
+    Behavior on color {
+        ColorAnimation { duration: 150 }
+    }
 
     Row {
         id: row
@@ -22,9 +26,9 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.icon
-            color: root.colours.cOnSurface
-            font.family: "Material Symbols Outlined"
-            font.pixelSize: 22
+            color: root.colours.cOnSurfaceVariant
+            font.family: root.colours.iconFont
+            font.pixelSize: 20
         }
 
         Text {
@@ -32,8 +36,9 @@ Rectangle {
             visible: root.label !== ""
             text: root.label
             color: root.colours.cOnSurface
-            font.family: "Rubik"
-            font.pixelSize: 15
+            font.family: root.colours.font
+            font.pixelSize: 14
+            font.weight: Font.Medium
         }
     }
 

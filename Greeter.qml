@@ -3,21 +3,34 @@ import Quickshell.Io
 import Quickshell.Services.Greetd
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Layouts
+import M3Shapes
 
+// Mirrors the caelestia lock screen: blurred wallpaper, one translucent surface card,
+// split primary/secondary clock, ClamShell avatar and a pill password field.
 Item {
     id: root
 
     required property var shell
     property bool showForm: true
 
-    readonly property color cBackground: shell.colour("background", "#0a0f0f")
-    readonly property color cSurface: shell.colour("surfaceContainer", "#131b1a")
-    readonly property color cSurfaceHigh: shell.colour("surfaceContainerHighest", "#1d2827")
+    readonly property color cSurface: shell.colour("surface", "#0a0f0f")
+    readonly property color cSurfaceContainer: shell.colour("surfaceContainer", "#131b1a")
+    readonly property color cSurfaceContainerHigh: shell.colour("surfaceContainerHigh", "#192120")
+    readonly property color cSurfaceContainerHighest: shell.colour("surfaceContainerHighest", "#1d2827")
     readonly property color cOnSurface: shell.colour("onSurface", "#dce8e6")
     readonly property color cOnSurfaceVariant: shell.colour("onSurfaceVariant", "#a2adac")
     readonly property color cPrimary: shell.colour("primary", "#9bd0cc")
     readonly property color cOnPrimary: shell.colour("onPrimary", "#0d4845")
+    readonly property color cSecondary: shell.colour("secondary", "#b0ccc9")
     readonly property color cError: shell.colour("error", "#fa746f")
+
+    // Same sizing rule as the lock: designed for 1440px tall screens, scaled down below that.
+    readonly property real s: Math.min(1, height / 1440)
+    readonly property int centerWidth: 600 * s
+
+    readonly property string font: "Rubik"
+    readonly property string iconFont: "Material Symbols Rounded"
 
     readonly property var sessions: shell.config.sessions ?? [{ name: "Hyprland", command: ["start-hyprland"] }]
     property int sessionIndex: 0
@@ -28,6 +41,11 @@ Item {
     function login(): void {
         if (busy || password.text === "")
             return;
+        if (username.text.trim() === "") {
+            fail("Enter a username");
+            username.forceActiveFocus();
+            return;
+        }
         message = "";
         busy = true;
         responded = false;
@@ -36,7 +54,7 @@ Item {
             testTimer.restart();
             return;
         }
-        Greetd.createSession(username.text);
+        Greetd.createSession(username.text.trim());
     }
 
     function fail(msg: string): void {
@@ -56,7 +74,11 @@ Item {
         powerProc.running = true;
     }
 
-    Keys.onEscapePressed: if (shell.testMode) Qt.quit()
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.shell.testMode
+        onActivated: Qt.quit()
+    }
 
     Connections {
         target: Greetd
@@ -103,7 +125,7 @@ Item {
     // Background
     Rectangle {
         anchors.fill: parent
-        color: root.cBackground
+        color: root.cSurface
     }
 
     Image {
@@ -118,164 +140,330 @@ Item {
     MultiEffect {
         anchors.fill: parent
         source: wallpaper
-        blurEnabled: root.showForm
-        blur: 1
+        autoPaddingEnabled: false
+        blurEnabled: true
+        blur: 0.6
         blurMax: 64
-        brightness: root.showForm ? -0.15 : 0
+        brightness: -0.12
     }
 
-    // Clock
-    Column {
-        visible: root.showForm
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: card.top
-        anchors.bottomMargin: 48
-        spacing: 4
-
-        Text {
-            id: clock
-            anchors.horizontalCenter: parent.horizontalCenter
-            color: root.cOnSurface
-            font.family: "Rubik"
-            font.pixelSize: 96
-            font.weight: Font.Medium
-        }
-
-        Text {
-            id: date
-            anchors.horizontalCenter: parent.horizontalCenter
-            color: root.cOnSurfaceVariant
-            font.family: "Rubik"
-            font.pixelSize: 22
-        }
-
-        Timer {
-            interval: 1000
-            running: true
-            repeat: true
-            triggeredOnStart: true
-            onTriggered: {
-                const now = new Date();
-                clock.text = Qt.formatTime(now, "HH:mm");
-                date.text = now.toLocaleDateString(Qt.locale("en_US"), "dddd, MMMM d");
-            }
-        }
-    }
-
-    // Login card
+    // Card
     Rectangle {
         id: card
 
         visible: root.showForm
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: 60
-        width: 360
-        height: form.implicitHeight + 48
-        radius: 28
+        implicitWidth: root.centerWidth + 64 * root.s
+        implicitHeight: content.implicitHeight + 96 * root.s
+        radius: 42
         color: Qt.alpha(root.cSurface, 0.85)
+
+        opacity: 0
+        scale: 0.92
+        Component.onCompleted: {
+            opacity = 1;
+            scale = 1;
+        }
+
+        Behavior on opacity {
+            NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+        }
+        Behavior on scale {
+            NumberAnimation { duration: 500; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+        }
 
         SequentialAnimation {
             id: shake
             loops: 2
-            NumberAnimation { target: card; property: "anchors.horizontalCenterOffset"; to: 12; duration: 50 }
-            NumberAnimation { target: card; property: "anchors.horizontalCenterOffset"; to: -12; duration: 50 }
+            NumberAnimation { target: card; property: "anchors.horizontalCenterOffset"; to: 10; duration: 50 }
+            NumberAnimation { target: card; property: "anchors.horizontalCenterOffset"; to: -10; duration: 50 }
             NumberAnimation { target: card; property: "anchors.horizontalCenterOffset"; to: 0; duration: 50 }
         }
 
-        Column {
-            id: form
+        ColumnLayout {
+            id: content
 
             anchors.centerIn: parent
-            width: parent.width - 48
-            spacing: 14
+            width: root.centerWidth
+            spacing: 20 * root.s
 
-            Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 72
-                height: 72
-                radius: 36
-                color: root.cPrimary
+            // Clock
+            Row {
+                id: clock
+
+                property date now: new Date()
+
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 8
+
+                Timer {
+                    interval: 1000
+                    running: true
+                    repeat: true
+                    onTriggered: clock.now = new Date()
+                }
 
                 Text {
-                    anchors.centerIn: parent
-                    text: username.text.charAt(0).toUpperCase()
-                    color: root.cOnPrimary
-                    font.family: "Rubik"
-                    font.pixelSize: 32
+                    text: Qt.formatTime(clock.now, "HH")
+                    color: root.cPrimary
+                    font.family: root.font
+                    font.pixelSize: 168 * root.s
                     font.weight: Font.Medium
                 }
-            }
 
-            Field {
-                id: username
-                width: parent.width
-                icon: "person"
-                placeholder: "Username"
-                text: root.shell.config.defaultUser ?? ""
-                colours: root
-                onAccepted: password.forceActiveFocus()
-            }
-
-            Field {
-                id: password
-                width: parent.width
-                icon: "lock"
-                placeholder: root.shell.testMode ? "Password (test mode: test)" : "Password"
-                secret: true
-                enabled: !root.busy
-                colours: root
-                focus: true
-                onAccepted: root.login()
-                Component.onCompleted: forceActiveFocus()
+                Text {
+                    text: Qt.formatTime(clock.now, "mm")
+                    color: root.cSecondary
+                    font.family: root.font
+                    font.pixelSize: 168 * root.s
+                    font.weight: Font.Medium
+                }
             }
 
             Text {
-                width: parent.width
-                visible: root.message !== ""
-                text: root.message
-                color: root.cError
-                wrapMode: Text.Wrap
-                horizontalAlignment: Text.AlignHCenter
-                font.family: "Rubik"
-                font.pixelSize: 14
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: -20 * root.s
+                text: clock.now.toLocaleDateString(Qt.locale("en_US"), "dddd • d MMM").toUpperCase()
+                color: root.cOnSurface
+                font.family: root.font
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                font.letterSpacing: 0.5
             }
 
-            Rectangle {
-                width: parent.width
-                height: 48
-                radius: 24
-                color: loginArea.containsMouse ? Qt.lighter(root.cPrimary, 1.1) : root.cPrimary
-                opacity: root.busy ? 0.6 : 1
+            // Avatar
+            Item {
+                id: avatar
+
+                readonly property int size: root.centerWidth * 0.3
+
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 20 * root.s
+                implicitWidth: size
+                implicitHeight: size
+
+                MaterialShape {
+                    anchors.centerIn: parent
+                    implicitSize: avatar.size
+                    shape: MaterialShape.ClamShell
+                    color: root.cSurfaceContainerHighest
+                }
 
                 Text {
                     anchors.centerIn: parent
-                    text: root.busy ? "Signing in…" : "Sign in"
-                    color: root.cOnPrimary
-                    font.family: "Rubik"
-                    font.pixelSize: 16
-                    font.weight: Font.Medium
+                    visible: face.status !== Image.Ready
+                    text: "person"
+                    color: root.cOnSurfaceVariant
+                    font.family: root.iconFont
+                    font.pixelSize: avatar.size / 3
                 }
 
-                MouseArea {
-                    id: loginArea
+                Image {
+                    id: face
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.login()
+                    source: root.shell.config.face ? Qt.resolvedUrl(root.shell.config.face) : ""
+                    sourceSize: Qt.size(avatar.size * 2, avatar.size * 2)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    visible: false
+                }
+
+                MaterialShape {
+                    id: faceMask
+                    anchors.centerIn: parent
+                    implicitSize: avatar.size
+                    shape: MaterialShape.ClamShell
+                    color: "white"
+                    layer.enabled: true
+                    visible: false
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    visible: face.status === Image.Ready
+                    source: face
+                    maskEnabled: true
+                    maskSource: faceMask
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1
+                }
+            }
+
+            // Username, editable in place
+            TextInput {
+                id: username
+
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 4 * root.s
+                text: root.shell.config.defaultUser ?? ""
+                color: activeFocus ? root.cPrimary : root.cOnSurface
+                selectionColor: root.cPrimary
+                selectedTextColor: root.cOnPrimary
+                horizontalAlignment: TextInput.AlignHCenter
+                font.family: root.font
+                font.pixelSize: 20
+                font.weight: Font.Medium
+                KeyNavigation.tab: password
+                onAccepted: password.forceActiveFocus()
+
+                // Hint that the name is editable
+                HoverHandler {
+                    cursorShape: Qt.IBeamCursor
+                }
+
+                Behavior on color {
+                    ColorAnimation { duration: 200 }
+                }
+            }
+
+            // Password pill
+            Rectangle {
+                id: field
+
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 4 * root.s
+                implicitWidth: root.centerWidth * 0.8
+                implicitHeight: 52
+                radius: height / 2
+                color: root.cSurfaceContainer
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.IBeamCursor
+                    onClicked: password.forceActiveFocus()
+                }
+
+                Text {
+                    id: lockIcon
+
+                    anchors.left: parent.left
+                    anchors.leftMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.busy ? "progress_activity" : "lock"
+                    color: root.message !== "" && !root.busy ? root.cError : root.cOnSurfaceVariant
+                    font.family: root.iconFont
+                    font.pixelSize: 22
+
+                    RotationAnimator on rotation {
+                        running: root.busy
+                        loops: Animation.Infinite
+                        from: 0
+                        to: 360
+                        duration: 900
+                        onStopped: lockIcon.rotation = 0
+                    }
+                }
+
+                TextInput {
+                    id: password
+
+                    anchors.left: lockIcon.right
+                    anchors.right: enter.left
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: root.cOnSurface
+                    selectionColor: root.cPrimary
+                    font.family: root.font
+                    font.pixelSize: 16
+                    font.letterSpacing: text ? 2 : 0
+                    echoMode: TextInput.Password
+                    passwordCharacter: "●"
+                    enabled: !root.busy
+                    clip: true
+                    focus: true
+                    KeyNavigation.backtab: username
+                    onAccepted: root.login()
+                    onTextChanged: if (text) root.message = ""
+                    Component.onCompleted: forceActiveFocus()
+
+                    Text {
+                        anchors.fill: parent
+                        verticalAlignment: Text.AlignVCenter
+                        visible: !password.text
+                        text: root.shell.testMode ? "Enter your password (test)" : "Enter your password"
+                        color: root.cOnSurfaceVariant
+                        font.family: root.font
+                        font.pixelSize: 16
+                    }
+                }
+
+                Item {
+                    id: enter
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 40
+                    height: 40
+
+                    MaterialShape {
+                        anchors.fill: parent
+                        rotation: 90
+                        shape: password.text ? MaterialShape.Arrow : MaterialShape.Circle
+                        color: password.text ? root.cPrimary : root.cSurfaceContainerHigh
+                        scale: !password.text ? 1 : enterArea.pressed ? 0.75 : enterArea.containsMouse ? 0.95 : 0.85
+
+                        Behavior on color {
+                            ColorAnimation { duration: 200 }
+                        }
+                        Behavior on scale {
+                            NumberAnimation { duration: 250; easing.type: Easing.OutBack }
+                        }
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "arrow_forward"
+                        color: root.cOnSurfaceVariant
+                        font.family: root.iconFont
+                        font.pixelSize: 22
+                        opacity: password.text ? 0 : 1
+
+                        Behavior on opacity {
+                            NumberAnimation { duration: 200 }
+                        }
+                    }
+
+                    MouseArea {
+                        id: enterArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: password.text ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.login()
+                    }
+                }
+            }
+
+            // Fixed height so the layout doesn't jump when a message appears
+            Text {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 20
+                text: root.message
+                color: root.cError
+                opacity: root.message ? 1 : 0
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                font.family: root.font
+                font.pixelSize: 14
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 200 }
                 }
             }
         }
     }
 
-    // Bottom bar: session picker and power buttons
+    // Session and power
     Row {
         visible: root.showForm
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottomMargin: 32
-        spacing: 12
+        anchors.bottomMargin: 28
+        spacing: 8
 
         Pill {
+            visible: root.sessions.length > 1
             colours: root
             icon: "desktop_windows"
             label: root.sessions[root.sessionIndex]?.name ?? ""
@@ -295,14 +483,23 @@ Item {
         }
     }
 
-    Text {
+    Rectangle {
         visible: root.showForm && root.shell.testMode
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 24
-        text: "Test mode (no greetd connection) — press Esc to exit"
-        color: root.cOnSurfaceVariant
-        font.family: "Rubik"
-        font.pixelSize: 14
+        implicitWidth: testLabel.implicitWidth + 32
+        implicitHeight: testLabel.implicitHeight + 16
+        radius: height / 2
+        color: Qt.alpha(root.cSurface, 0.85)
+
+        Text {
+            id: testLabel
+            anchors.centerIn: parent
+            text: "Test mode (no greetd connection) — press Esc to exit"
+            color: root.cOnSurfaceVariant
+            font.family: root.font
+            font.pixelSize: 14
+        }
     }
 }

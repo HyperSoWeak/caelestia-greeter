@@ -4,13 +4,15 @@ hl.monitor({
     output   = "",
     mode     = "preferred",
     position = "auto",
-    scale    = 1.875,
+    scale    = 1.666667,
 })
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("XCURSOR_THEME", "Bibata-Modern-Ice")
 hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Ice")
+-- The greeter user has HOME=/, so Qt cannot create its shader cache there
+hl.env("XDG_CACHE_HOME", "/tmp/greeter-cache")
 
 hl.config({
     misc = {
